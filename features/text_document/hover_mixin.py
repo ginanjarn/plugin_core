@@ -39,7 +39,7 @@ class DocumentHoverMixin(BaseFeature):
         """Send hover request to the server. Cancel/replace any pending hover."""
 
         # Hide previous popup if any
-        if prev_target := getattr(self, "document_hover_target", None):
+        if (prev_target := getattr(self, "document_hover_target", None)) and prev_target.view != view:
             prev_target.view.hide_popup()
 
         document = self.session.get_document(view)

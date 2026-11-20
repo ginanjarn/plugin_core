@@ -48,7 +48,9 @@ class DocumentSignatureHelpMixin(BaseFeature):
             return
 
         # hide any previous popup
-        if prev_target := getattr(self, "document_signature_help_target", None):
+        if (
+            prev_target := getattr(self, "document_signature_help_target", None)
+        ) and prev_target.view != view:
             prev_target.view.hide_popup()
 
         self.document_signature_help_target = document
