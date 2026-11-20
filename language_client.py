@@ -60,6 +60,16 @@ def register_language_client(selector: LanguageSelector, lc: LanguageClient):
         CLIENT_MAP[sel] = lc
 
 
+def ignore_if_not_connected(method):
+    @wraps(method)
+    def inner(self, *args, **kwargs):
+        if not self.client.transport.is_connected():
+            return None
+        return method(self, *args, **kwargs)
+
+    return inner
+
+
 def ignore_if_not_ready(method):
     @wraps(method)
     def inner(self, *args, **kwargs):
@@ -85,6 +95,7 @@ class LanguageClient:
 
         self._run_lock = threading.Lock()
 
+    @debounce(15)
     def start_server(self, view: View):
         if self.client.is_ready():
             return
@@ -92,7 +103,6 @@ class LanguageClient:
         thread = threading.Thread(target=self._run_task, args=(view,))
         thread.start()
 
-    @debounce(15)
     def _run_task(self, view: View):
         if self._run_lock.locked():
             return
@@ -110,16 +120,20 @@ class LanguageClient:
                 self.client.wait_initialized()
                 self.client.textdocument_didopen(view)
 
+    @ignore_if_not_connected
     def terminate_server(self, view: View):
         self.client.shutdown()
 
+    @ignore_if_not_connected
     def initialize(self, view: View):
         self.client.initialize(view)
 
+    @debounce(1.0)
     @ignore_if_not_ready
     def document_didopen(self, view: View) -> None:
         self.client.textdocument_didopen(view)
 
+    @debounce(1.0)
     @ignore_if_not_ready
     def document_didopen_reload(self, view: View) -> None:
         self.client.textdocument_didopen(view, reload=True)
@@ -143,6 +157,7 @@ class LanguageClient:
         end = (c.b.row, c.b.col)
         return TextChange(start, end, c.str, c.len_utf8)
 
+    @debounce(1.0)
     @ignore_if_not_ready
     def document_hover(
         self, view: View, point: int, hover_zone: sublime.HoverZone
@@ -207,6 +222,7 @@ class LanguageClient:
     def document_rename(self, view: View, row: int, column: int, new_name: str) -> None:
         self.client.textdocument_rename(view, row, column, new_name)
 
+    @debounce(1.0)
     @ignore_if_not_ready
     def document_signature_help(self, view: View) -> None:
         self.client.textdocument_signaturehelp(view)
@@ -222,7 +238,6 @@ class LanguageClient:
 
 class PluginCoreEventListener(sublime_plugin.EventListener):
 
-    @debounce(1.0)
     def on_activated(self, view: View):
         get_language_client(view).start_server(view)
         get_language_client(view).document_didopen(view)
@@ -244,7 +259,6 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
     ) -> Optional[sublime.CompletionList]:
         return get_language_client(view).document_completion(view, prefix, locations)
 
-    @debounce(1.0)
     def on_hover(self, view: View, point: Point, hover_zone: sublime.HoverZone):
         if hover_zone != sublime.HoverZone.TEXT:
             return
@@ -253,16 +267,18 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
     _signature_trigger_characters: Set[str]
     insert_commands = frozenset({"insert", "insert_snippet", "insert_completion"})
 
-    @debounce(1.0)
     def on_modified_async(self, view: View) -> None:
         # Only react to insert-like commands to avoid triggering on non-insert edits
-        name, *_ = view.command_history(0)
+        name, *_ = view.command_history(0, True)
         if name not in self.insert_commands:
             return
 
         # get the character just inserted
         point = view.sel()[0].begin()
         if point == 0:
+            return
+        # only show in function call
+        if not view.match_selector(point, "meta.function-call"):
             return
         char = view.substr(point - 1)
         if char in self.signature_trigger_characters(view):
