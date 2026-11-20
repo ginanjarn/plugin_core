@@ -222,7 +222,7 @@ class LanguageClient:
 
 class PluginCoreEventListener(sublime_plugin.EventListener):
 
-    @debounce(0.8)
+    @debounce(1.0)
     def on_activated(self, view: View):
         get_language_client(view).start_server(view)
         get_language_client(view).document_didopen(view)
@@ -238,7 +238,7 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
     ) -> Optional[sublime.CompletionList]:
         return get_language_client(view).document_completion(view, prefix, locations)
 
-    @debounce(0.8)
+    @debounce(1.0)
     def on_hover(self, view: View, point: Point, hover_zone: sublime.HoverZone):
         if hover_zone != sublime.HoverZone.TEXT:
             return
@@ -247,7 +247,7 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
     _signature_trigger_characters: Set[str]
     insert_commands = frozenset({"insert", "insert_snippet", "insert_completion"})
 
-    @debounce(3)
+    @debounce(1.0)
     def on_modified_async(self, view: View) -> None:
         # Only react to insert-like commands to avoid triggering on non-insert edits
         name, *_ = view.command_history(0)

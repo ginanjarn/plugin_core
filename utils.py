@@ -40,18 +40,20 @@ def on_new_thread(func):
     return wrapper
 
 
-DEBOUNCE_MAP = defaultdict(lambda: 0)
+_NEXT_DEBOUNCE_TIME_MAP = defaultdict(lambda: 0)
 
 
-def debounce(duration: float = 0.5):
+def debounce(interval: float = 0.5):
+    """Debounce function call"""
+
     def inner_fn(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
             _now = time_monotonic()
-            if _now < DEBOUNCE_MAP[func]:
+            if _now < _NEXT_DEBOUNCE_TIME_MAP[func]:
                 return None
 
-            DEBOUNCE_MAP[func] = _now + duration
+            _NEXT_DEBOUNCE_TIME_MAP[func] = _now + interval
             return func(*args, **kwargs)
 
         return wrapper
