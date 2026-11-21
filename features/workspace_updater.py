@@ -161,7 +161,8 @@ class TextFile:
 
         # Apply text_changes from last to begin to ensure text changes don't
         # break change location
-        for change in reversed(text_changes):
+        sorted_changes = sorted(text_changes, key=lambda change: change.start)
+        for change in sorted_changes:
             srow, scol = change.start
             erow, ecol = change.end
 
