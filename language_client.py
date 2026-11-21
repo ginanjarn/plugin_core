@@ -128,12 +128,10 @@ class LanguageClient:
     def initialize(self, view: View):
         self.client.initialize(view)
 
-    @debounce(1.0)
     @ignore_if_not_ready
     def document_didopen(self, view: View) -> None:
         self.client.textdocument_didopen(view)
 
-    @debounce(1.0)
     @ignore_if_not_ready
     def document_didopen_reload(self, view: View) -> None:
         self.client.textdocument_didopen(view, reload=True)
