@@ -243,9 +243,6 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
     def on_reload_async(self, view: View):
         get_language_client(view).document_didopen_reload(view)
 
-    def on_revert_async(self, view: View):
-        get_language_client(view).document_didopen_reload(view)
-
     def on_post_save(self, view: View):
         get_language_client(view).document_didsave(view)
 
