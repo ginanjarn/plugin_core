@@ -1,6 +1,5 @@
 import logging
 import threading
-from collections import defaultdict
 from functools import wraps
 from typing import Any, Dict, List, Optional, Set
 
@@ -38,7 +37,8 @@ class Nothing:
         pass
 
 
-CLIENT_MAP: Dict[LanguageSelector, LanguageClient] = defaultdict(Nothing)
+_NOTHING = Nothing()
+CLIENT_MAP: Dict[LanguageSelector, LanguageClient] = {}
 
 
 def get_lang_selector(view: View) -> LanguageSelector:
@@ -48,8 +48,11 @@ def get_lang_selector(view: View) -> LanguageSelector:
 def get_language_client(view: View) -> LanguageClient:
     """"""
     if not view.file_name():
-        return Nothing()
-    return CLIENT_MAP[get_lang_selector(view)]
+        return _NOTHING
+    try:
+        return CLIENT_MAP[get_lang_selector(view)]
+    except KeyError:
+        return _NOTHING
 
 
 def register_language_client(selector: LanguageSelector, lc: LanguageClient):
@@ -57,6 +60,8 @@ def register_language_client(selector: LanguageSelector, lc: LanguageClient):
     # Some server support multiple selectors.
     # For example clangd suport "source.c, source.c++"
     for sel in [s.strip() for s in selector.split(",")]:
+        if not sel.startswith(("text", "source")):
+            raise ValueError("Selector must start with 'text' or 'source'")
         CLIENT_MAP[sel] = lc
 
 
@@ -314,8 +319,10 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
         self, edit: sublime.Edit, action: str, event: Optional[dict] = None, **kwargs
     ):
         lang_client = get_language_client(self.view)
+        if lang_client is _NOTHING:
+            return
+
         action_map = {
-            "apply_text_change": None,  # Reimplement later
             "start_server": lang_client.start_server,
             "terminate_server": lang_client.terminate_server,
             "initialize": lang_client.initialize,
@@ -328,17 +335,11 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
             "document_symbol": lang_client.document_symbol,
             "workspace_execute_command": lang_client.workspace_execute_command,
         }
+
         try:
             runner = action_map[action]
         except KeyError:
             print("Expected actions:", list(action_map.keys()))
-            return
-
-        # Reimplement later
-        if action == "apply_text_change":
-            self.view.run_command(
-                "plugin_core_apply_text_changes", {"changes": kwargs["changes"]}
-            )
             return
 
         self.move_selection(event)
@@ -363,9 +364,9 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
 
     def is_visible(self, action: str = "") -> bool:
         lang_client = get_language_client(self.view)
-        if lang_client.client.is_ready():
-            return True
-        return False
+        if lang_client is _NOTHING:
+            return False
+        return lang_client.client.is_ready()
 
     def want_event(self) -> bool:
         return True
