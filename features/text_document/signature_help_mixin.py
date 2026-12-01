@@ -1,5 +1,5 @@
 from collections import namedtuple
-from typing import Any, Dict, List, Optional, Union
+from typing import List, Optional, Union
 
 import sublime
 
@@ -30,7 +30,7 @@ class DocumentSignatureHelpMixin(BaseFeature):
                     "signatureInformation": {
                         "documentationFormat": ["markdown"],
                         "parameterInformation": {"labelOffsetSupport": False},
-                        "activeParameterSupport": False,
+                        "activeParameterSupport": True,
                         "noActiveParameterSupport": False,
                     },
                     "contextSupport": False,
@@ -94,56 +94,62 @@ class DocumentSignatureHelpMixin(BaseFeature):
         Returns (content, markup) where markup is 'markdown'.
         """
         # SignatureHelp shape: { signatures: [...], activeSignature?: int, activeParameter?: int }
-        signatures: List[Dict[str, Any]] = (
-            help_obj.get("signatures", []) if isinstance(help_obj, dict) else []
-        )
+        signatures = help_obj.get("signatures", [])
         if not signatures:
             return "", "markdown"
 
-        active_sig = help_obj.get("activeSignature", 0) or 0
-        active_param = help_obj.get("activeParameter", None)
+        active_sig_idx = help_obj.get("activeSignature", 0) or 0
+        active_param_idx = help_obj.get("activeParameter", None)
 
         # clamp active signature index
-        if active_sig < 0 or active_sig >= len(signatures):
-            active_sig = 0
+        if 0 > active_sig_idx >= len(signatures):
+            active_sig_idx = 0
 
-        sig = signatures[active_sig]
-        label = sig.get("label", "")
+        active_signature = signatures[active_sig_idx]
+        label = active_signature.get("label", "")
+
         documentation = ""
-        doc = sig.get("documentation")
-        if isinstance(doc, str):
-            documentation = doc
-        elif isinstance(doc, dict):
-            documentation = doc.get("value", "")
+        if doc := active_signature.get("documentation"):
+            if isinstance(doc, str):
+                documentation = doc
+            elif isinstance(doc, dict):
+                documentation = doc.get("value", "")
 
         # If parameters are provided, try to highlight the active parameter
-        params = sig.get("parameters", [])
-        highlighted_label = label
+        params = active_signature.get("parameters", [])
+        signature_text: str = label
         try:
-            if params and active_param is not None and 0 <= active_param < len(params):
-                p = params[active_param]
+            if all(
+                [
+                    params,
+                    active_param_idx is not None,
+                    0 <= active_param_idx < len(params),
+                ]
+            ):
+                p = params[active_param_idx]
                 p_label = p.get("label")
                 # parameter label can be a string or [start, end]
                 if isinstance(p_label, str) and p_label:
                     # attempt to replace the first occurrence of parameter text with bold markdown
                     # fallback: wrap parameter text in backticks if replacement fails
-                    if p_label in highlighted_label:
-                        highlighted_label = highlighted_label.replace(
+                    if p_label in signature_text:
+                        signature_text = signature_text.replace(
                             p_label, f"**{p_label}**", 1
                         )
                     else:
                         # try to use parameter index to approximate highlighting
-                        highlighted_label = f"**{p_label}** — {highlighted_label}"
+                        signature_text = f"**{p_label}** — {signature_text}"
+
                 elif isinstance(p_label, list) and len(p_label) == 2:
                     # numeric range inside label: try to slice
                     start_idx, end_idx = p_label
-                    if 0 <= start_idx < end_idx <= len(highlighted_label):
-                        highlighted_label = (
-                            highlighted_label[:start_idx]
-                            + "**"
-                            + highlighted_label[start_idx:end_idx]
-                            + "**"
-                            + highlighted_label[end_idx:]
+                    if 0 <= start_idx < end_idx <= len(signature_text):
+                        signature_text = "".join(
+                            [
+                                signature_text[:start_idx],
+                                f"**{signature_text[start_idx:end_idx]}**",
+                                signature_text[end_idx:],
+                            ]
                         )
         except Exception:
             # best-effort highlighting; ignore failures
@@ -151,13 +157,14 @@ class DocumentSignatureHelpMixin(BaseFeature):
 
         # Build content: code block for signature, then documentation if present
         parts: List[str] = []
-        parts.append(f"```\n{highlighted_label}\n```")
+        parts.append(f"_{signature_text}_")
         if documentation:
+            parts.append("****")
             parts.append(documentation)
 
         # If there are multiple signatures, show a small footer with index
         if len(signatures) > 1:
-            parts.append(f"_Signature {active_sig + 1} of {len(signatures)}_")
+            parts.append(f"_Signature {active_sig_idx + 1} of {len(signatures)}_")
 
         return "\n\n".join(parts), "markdown"
 

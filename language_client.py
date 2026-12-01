@@ -265,35 +265,12 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
         if name not in self.insert_commands:
             return
 
-        # get the character just inserted
-        point = view.sel()[0].begin()
-        if point == 0:
-            return
         # only show in function call
+        point = view.sel()[0].begin()
         if not view.match_selector(point, "meta.function-call"):
             return
-        char = view.substr(point - 1)
-        if char in self.signature_trigger_characters(view):
-            if lang_client := get_language_client(view):
-                lang_client.document_signature_help(view)
-
-    def signature_trigger_characters(self, view: View) -> Set[str]:
-        if getattr(self, "_signature_trigger_characters", None):
-            return self._signature_trigger_characters
-
-        lang_client = get_language_client(view)
-        if not lang_client:
-            return {}
-
-        try:
-            client = lang_client.client
-            capabilities = client.session.server_capabilities
-            chars = capabilities["signatureHelpProvider"]["triggerCharacters"]
-        except Exception:
-            chars = ["("]
-
-        self._signature_trigger_characters = set(chars)
-        return self._signature_trigger_characters
+        if lang_client := get_language_client(view):
+            lang_client.document_signature_help(view)
 
 
 class PluginCoreTextChangeListener(sublime_plugin.TextChangeListener):
