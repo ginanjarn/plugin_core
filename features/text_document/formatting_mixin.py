@@ -7,7 +7,7 @@ from ...lsprotocol.client import TextEdit
 from ...uri import path_to_uri
 from ...utils import on_main_thread, on_new_thread
 from ..base_feature import BaseFeature, require_server_capability
-from ..workspace_updater import apply_text_edits
+from ..text_edit_updater import apply_text_edits
 
 
 class DocumentFormattingMixin(BaseFeature):
