@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Set
+from typing import Dict, List
 
 import sublime
 from sublime import View
@@ -10,13 +10,22 @@ from sublime import View
 from .panels import OutputPanel
 
 
-@dataclass
+@dataclass(slots=True)
 class Diagnostic:
     severity: int
     region: sublime.Region
     message: str
 
-    __slots__ = ("severity", "region", "message")
+
+class AbstractReporter(ABC):
+
+    @abstractmethod
+    def show(self, view: View, diagnostics: List[Diagnostic]) -> None:
+        """show report"""
+
+    @abstractmethod
+    def clear(self) -> None:
+        """clear report"""
 
 
 @dataclass
@@ -36,40 +45,30 @@ class ReportManager:
         self._diagnostics_map: Dict[View, List[Diagnostic]] = defaultdict(list)
         self._active_view: View = None
 
-        # reporter publisher
-        self.report_publisher = Publisher()
+        self._reporters: List[AbstractReporter] = []
+        self._update_reporters(manager_id, settings)
 
+    def _update_reporters(self, manager_id: str, settings: Settings):
+        self.reset()
         key = f"{manager_id}_DIAGNOSTIC"
-        self.highlight_text = HighlightText(key)
-        self.status_message = StatusMessage(key)
-        self.report_panel = ReportPanel(manager_id)
 
-        self.update_reporter(settings)
-
-    def update_reporter(self, settings: Settings):
-        # clear existing report
-        self.report_publisher.publish(self.CLEAR_KEY)
-
-        reporters = []
         if settings.highlight_text:
-            reporters.append(self.highlight_text)
+            self._reporters.append(HighlightText(key))
         if settings.status_message:
-            reporters.append(self.status_message)
+            self._reporters.append(StatusMessage(key))
         if settings.report_panel:
-            reporters.append(self.report_panel)
-
-        self.report_publisher.clear_subscriber()
-        for r in reporters:
-            self.report_publisher.subscribe(self.PUBLISH_KEY, r.show)
-            self.report_publisher.subscribe(self.CLEAR_KEY, r.clear)
+            self._reporters.append(ReportPanel(manager_id))
 
     def reset(self):
-        self.report_publisher.publish(self.CLEAR_KEY)
+        # clear existing reports
+        for r in self._reporters:
+            r.clear()
+        self._reporters.clear()
         self._active_view = None
         self._diagnostics_map.clear()
 
     def report(self, view: View, diagnostics: List[Diagnostic]):
-        """report diagnostics"""
+        """Report diagnostics"""
         self._diagnostics_map[view] = diagnostics
         self._show(view=view, force=True)
 
@@ -80,43 +79,23 @@ class ReportManager:
             pass
 
     def show(self, view: View):
+        """Show report on view"""
         self._show(view=view)
 
     def _show(self, *, view: View, force: bool = False):
-        if view == self._active_view:
-            if not force:
-                return
-        else:
-            self._active_view = view
+        _is_show = False
+        if view != self._active_view:
+            _is_show = True
+        elif force:
+            _is_show = True
 
-        diagnostic_items = self._diagnostics_map.get(view, [])
-        self.report_publisher.publish(self.PUBLISH_KEY, view, diagnostic_items)
+        if not _is_show:
+            return
 
-
-class Publisher:
-    def __init__(self) -> None:
-        self._subscribers: Dict[str, Set[Callable[..., None]]] = defaultdict(set)
-
-    def clear_subscriber(self) -> None:
-        self._subscribers.clear()
-
-    def subscribe(self, subject: str, callback: Callable[..., None]):
-        self._subscribers[subject].add(callback)
-
-    def publish(self, subject: str, *args, **kwargs) -> None:
-        for callback in self._subscribers[subject]:
-            callback(*args, **kwargs)
-
-
-class AbstractReporter(ABC):
-
-    @abstractmethod
-    def show(self, view: View, diagnostics: List[Diagnostic]) -> None:
-        """show report"""
-
-    @abstractmethod
-    def clear(self) -> None:
-        """clear report"""
+        self._active_view = view
+        diagnostic_items = self._diagnostics_map[view]
+        for r in self._reporters:
+            r.show(view, diagnostic_items)
 
 
 class HighlightText(AbstractReporter):
