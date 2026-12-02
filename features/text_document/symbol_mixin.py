@@ -4,14 +4,12 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import sublime
 
 from ...lsprotocol.client import DocumentSymbol, SymbolInformation
-from ...uri import path_to_uri, uri_to_path
+from ...uri import path_to_uri
 from ...utils import on_main_thread, on_new_thread
 from ..base_feature import BaseFeature, require_server_capability
 
-PathEncodedStr = str
 LineCharacter = namedtuple("LineCharacter", ["line", "character"])
-SymbolLocation = namedtuple("SymbolLocation", ["file_name", "row", "column"])
-Symbol = namedtuple("Symbol", ["name", "kind", "location", "container_name"])
+Symbol = namedtuple("Symbol", ["name", "kind", "region", "container_name"])
 
 
 class DocumentSymbolMixin(BaseFeature):
@@ -113,24 +111,18 @@ class DocumentSymbolMixin(BaseFeature):
             info: Dict[str, Any], container: Optional[str] = None
         ) -> None:
             try:
-                location = info.get("location")
-                if location:
-                    file_name = uri_to_path(location["uri"])
+                if location := info.get("location"):
                     start = LineCharacter(**location["range"]["start"])
+                    end = LineCharacter(**location["range"]["end"])
                 else:
-                    # fallback to current view file and range if present
-                    file_name = view.file_name() or "<untitled>"
                     start = LineCharacter(**info["range"]["start"])
+                    end = LineCharacter(**info["range"]["end"])
+
                 name = info.get("name", "<unknown>")
                 kind = info.get("kind", 0)
-                symbols.append(
-                    Symbol(
-                        name,
-                        kind,
-                        SymbolLocation(file_name, start.line, start.character),
-                        container,
-                    )
-                )
+                region = sublime.Region(view.text_point(*start), view.text_point(*end))
+                symbols.append(Symbol(name, kind, region, container))
+
             except Exception as e:
                 print(f"[LSP DocumentSymbol] Skipping malformed SymbolInformation: {e}")
 
@@ -138,26 +130,19 @@ class DocumentSymbolMixin(BaseFeature):
             ds: Dict[str, Any], container: Optional[str] = None
         ) -> None:
             try:
+                symbol_range = ds.get("range", {}) or ds.get("selectionRange", {})
+                start = LineCharacter(**symbol_range["start"])
+                end = LineCharacter(**symbol_range["end"])
+
                 name = ds.get("name", "<unknown>")
                 kind = ds.get("kind", 0)
-                range_start = ds.get("range", {}).get("start") or ds.get(
-                    "selectionRange", {}
-                ).get("start")
-                if not range_start:
-                    raise ValueError("missing range")
-                file_name = view.file_name() or "<untitled>"
-                start = LineCharacter(**range_start)
-                symbols.append(
-                    Symbol(
-                        name,
-                        kind,
-                        SymbolLocation(file_name, start.line, start.character),
-                        container,
-                    )
-                )
+                region = sublime.Region(view.text_point(*start), view.text_point(*end))
+                symbols.append(Symbol(name, kind, region, container))
+
                 # recurse into children if present
                 for child in ds.get("children", []) or []:
                     add_document_symbol(child, container=name)
+
             except Exception as e:
                 print(f"[LSP DocumentSymbol] Skipping malformed DocumentSymbol: {e}")
 
@@ -182,9 +167,9 @@ class SymbolSelector:
     def __init__(self, view: sublime.View, symbols: List[Symbol]):
         self.view = view
         self.window = view.window()
-        self.visible_region = view.visible_region()
-        self.selections = list(view.sel())
+        self.active_selections = list(view.sel())
         self.symbols = symbols
+
         # Build display items as (main, annotation)
         self.items: List[Tuple[str, str]] = []
         for s in symbols:
@@ -193,8 +178,6 @@ class SymbolSelector:
             kind_name = self._kind_name(s.kind)
             annotation = f"{kind_name}{container}"
             self.items.append((s.name, annotation))
-
-        self._previewed_view = None
 
     def show_panel(self) -> None:
         # Sublime accepts list of strings or list of tuples (main, annotation)
@@ -230,35 +213,26 @@ class SymbolSelector:
         }
         return mapping.get(kind, "Symbol")
 
-    def open_file(self, location: SymbolLocation, preview: bool = False) -> None:
-        """Open file at encoded position. Use TRANSIENT for preview to avoid creating many tabs."""
-        file_pos = f"{location.file_name}:{location.row+1}:{location.column+1}"
-        flags = sublime.ENCODED_POSITION
-        if preview:
-            flags |= sublime.TRANSIENT
-        try:
-            self._previewed_view = self.window.open_file(file_pos, flags=flags)
-        except Exception as e:
-            print(f"[LSP SymbolSelector] Failed to open {file_pos}: {e}")
-
     def on_select(self, index: int) -> None:
-        if index < 0:
-            self.on_cancel()
-            return
-        symbol = self.symbols[index]
-        self.open_file(symbol.location, preview=False)
+        self._show_symbol(index)
 
     def on_highlight(self, index: int) -> None:
-        if index < 0 or index >= len(self.symbols):
-            return
-        symbol = self.symbols[index]
-        self.open_file(symbol.location, preview=True)
+        self._show_symbol(index)
 
-    def on_cancel(self) -> None:
-        try:
-            self.window.focus_view(self.view)
-            self.view.sel().clear()
-            self.view.sel().add_all(self.selections)
-            self.view.show(self.visible_region)
-        except Exception:
-            pass
+    def _show_symbol(self, index: int = -1) -> None:
+        regions = self.active_selections
+        if index >= 0:
+            symbol = self.symbols[index]
+            regions = [symbol.region]
+
+        self._set_selections(regions)
+
+    def _set_selections(self, regions: List[sublime.Region]) -> None:
+        """Set selection"""
+
+        self.window.focus_view(self.view)
+        self.view.run_command("select_all")
+
+        self.view.sel().clear()
+        self.view.sel().add_all(regions)
+        self.view.show(regions[0])
