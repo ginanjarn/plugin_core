@@ -1,5 +1,6 @@
 import logging
 import threading
+import time
 from collections import defaultdict
 from functools import wraps
 from typing import Any, Dict, List, Optional, Set
@@ -85,17 +86,24 @@ class LanguageClient:
         self.client = Client(name, server_options, client_options)
 
         self._run_lock = threading.Lock()
+        self._fail_start_count = 0
+        self._next_start_time = 0.0
 
-    @debounce(15)
+    @debounce(5)
     def start_server(self, view: View):
         if self.client.is_ready():
             return
 
-        thread = threading.Thread(target=self._run_task, args=(view,))
+        thread = threading.Thread(target=self._start_server_task, args=(view,))
         thread.start()
 
-    def _run_task(self, view: View):
+    def _start_server_task(self, view: View):
         if self._run_lock.locked():
+            return
+
+        # prevent often failed start
+        now = time.monotonic()
+        if now < self._next_start_time:
             return
 
         with self._run_lock:
@@ -105,8 +113,14 @@ class LanguageClient:
 
             except Exception as err:
                 print("Start server error:", err)
+                # failed, set next try
+                self._fail_start_count += 1
+                self._next_start_time = now + (10 * self._fail_start_count)
 
             else:
+                # server running
+                self._fail_start_count = 0
+
                 self.client.initialize(view)
                 self.client.wait_initialized()
                 self.client.textdocument_didopen(view)
