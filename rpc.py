@@ -201,6 +201,7 @@ class RPC(ClientCommandMixin, ServerCommandMixin, MessageExchangeBase):
 
     def disconnect(self) -> None:
         self._stop_event.set()
+        self.session.reset()
         self.transport.disconnect()
 
     def listen(self) -> None:

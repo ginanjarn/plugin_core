@@ -98,5 +98,7 @@ class Session:
     def reset(self):
         """"""
         self.opened_documents.clear()
-        self.diagnostic_reporter = None
+        if self.diagnostic_reporter:
+            self.diagnostic_reporter.reset()
+            self.diagnostic_reporter = None
         self.status = SessionStatus.NotSet
