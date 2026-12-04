@@ -100,7 +100,10 @@ class DocumentSynchronizerMixin(BaseFeature):
     def textdocument_didclose(self, view: sublime.View) -> None:
         try:
             # Remove diagnostics for this view
-            self.session.diagnostic_reporter.delete(view)
+            try:
+                self.session.diagnostic_reporter.delete(view)
+            except AttributeError:
+                pass
 
             # If the same file is open in multiple views, only remove local view tracking
             documents = self.session.get_documents(
