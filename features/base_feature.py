@@ -15,7 +15,7 @@ class BaseFeature(LSClient, ABC):
     client_options: ClientOptions
 
     @abstractmethod
-    def set_client_capabilities(self):
+    def fill_client_capabilities(self, capabilities: dict) -> None:
         """"""
 
     def _handle(

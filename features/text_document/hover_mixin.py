@@ -22,9 +22,9 @@ class DocumentHoverMixin(BaseFeature):
     document_hover_target: Optional[Document]
     hover_point: int
 
-    def set_client_capabilities(self):
-        super().set_client_capabilities()
-        self.session.client_capabilities["textDocument"].update(
+    def fill_client_capabilities(self, capabilities: dict) -> None:
+        super().fill_client_capabilities(capabilities)
+        capabilities["textDocument"].update(
             {
                 "hover": {
                     "dynamicRegistration": False,
@@ -39,7 +39,9 @@ class DocumentHoverMixin(BaseFeature):
         """Send hover request to the server. Cancel/replace any pending hover."""
 
         # Hide previous popup if any
-        if (prev_target := getattr(self, "document_hover_target", None)) and prev_target.view != view:
+        if (
+            prev_target := getattr(self, "document_hover_target", None)
+        ) and prev_target.view != view:
             prev_target.view.hide_popup()
 
         document = self.session.get_document(view)

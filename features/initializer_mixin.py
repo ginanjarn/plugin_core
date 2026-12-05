@@ -16,6 +16,14 @@ class InitializerMixin(BaseFeature):
 
     _initialized_event = threading.Event()
 
+    def fill_client_capabilities(self, capabilities: dict) -> None:
+        super().fill_client_capabilities(capabilities)
+        capabilities["general"].update(
+            {
+                "positionEncodings": ["utf-16", "utf-32"],
+            }
+        )
+
     def initialize(self, view: sublime.View):
         if self.session.status in {
             SessionStatus.Initializing,
@@ -34,6 +42,14 @@ class InitializerMixin(BaseFeature):
 
         self._initialized_event.clear()
 
+        capabilities = {
+            "textDocument": {},
+            "workspace": {},
+            "window": {},
+            "general": {},
+        }
+        self.fill_client_capabilities(capabilities)
+
         self.session.workspace_folders = [Workspace(workspace_path)]
         params = {
             "processId": getpid(),
@@ -41,7 +57,7 @@ class InitializerMixin(BaseFeature):
             "locale": getlocale()[0],
             "rootPath": workspace_path,
             "rootUri": path_to_uri(workspace_path),
-            "capabilities": self.session.client_capabilities,
+            "capabilities": capabilities,
             "initializationOptions": {},
             "trace": "on",
             "workDoneToken": int(uuid4()),

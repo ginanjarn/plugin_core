@@ -18,9 +18,9 @@ _MESSAGE_TYPE_NAME = {
 class WindowMessageMixin(BaseFeature):
     """Handle LSP window messages and show them in Sublime with sensible UI mapping."""
 
-    def set_client_capabilities(self):
-        super().set_client_capabilities()
-        self.session.client_capabilities["window"].update(
+    def fill_client_capabilities(self, capabilities: dict) -> None:
+        super().fill_client_capabilities(capabilities)
+        capabilities["window"].update(
             {
                 "showMessage": {
                     "messageActionItem": {"additionalPropertiesSupport": False}

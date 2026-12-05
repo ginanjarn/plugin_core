@@ -24,9 +24,9 @@ def load_settings(basename: str) -> Settings:
 class DocumentDiagnosticsMixin(BaseFeature):
     """Handles diagnostics notifications from the language server."""
 
-    def set_client_capabilities(self):
-        super().set_client_capabilities()
-        self.session.client_capabilities["textDocument"].update(
+    def fill_client_capabilities(self, capabilities: dict) -> None:
+        super().fill_client_capabilities(capabilities)
+        capabilities["textDocument"].update(
             {
                 "diagnostic": {
                     "relatedInformation": False,

@@ -54,11 +54,6 @@ class Client(
         self.server_options = server_options
         self.client_options = client_options
 
-        self.set_client_capabilities()
-
-    def set_client_capabilities(self):
-        super().set_client_capabilities()
-
     def start_server(self):
         """Start server process"""
         self.server_process.run(self.server_options.get_options())

@@ -18,9 +18,9 @@ class DocumentDefinitionMixin(BaseFeature):
 
     document_definition_target: Optional[Document]
 
-    def set_client_capabilities(self):
-        super().set_client_capabilities()
-        self.session.client_capabilities["textDocument"].update(
+    def fill_client_capabilities(self, capabilities: dict) -> None:
+        super().fill_client_capabilities(capabilities)
+        capabilities["textDocument"].update(
             {"definition": {"dynamicRegistration": False, "linkSupport": False}}
         )
 

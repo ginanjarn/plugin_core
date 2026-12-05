@@ -19,9 +19,9 @@ class WorkspaceApplyEditMixin(BaseFeature):
       - failedChange: optional object (when available)
     """
 
-    def set_client_capabilities(self):
-        super().set_client_capabilities()
-        self.session.client_capabilities["workspace"].update(
+    def fill_client_capabilities(self, capabilities: dict) -> None:
+        super().fill_client_capabilities(capabilities)
+        capabilities["workspace"].update(
             {
                 "applyEdit": True,
                 "workspaceEdit": {

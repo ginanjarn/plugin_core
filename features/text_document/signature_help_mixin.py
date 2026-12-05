@@ -21,9 +21,9 @@ class DocumentSignatureHelpMixin(BaseFeature):
 
     document_signature_help_target: Optional[Document]
 
-    def set_client_capabilities(self):
-        super().set_client_capabilities()
-        self.session.client_capabilities["textDocument"].update(
+    def fill_client_capabilities(self, capabilities: dict) -> None:
+        super().fill_client_capabilities(capabilities)
+        capabilities["textDocument"].update(
             {
                 "signatureHelp": {
                     "dynamicRegistration": False,
