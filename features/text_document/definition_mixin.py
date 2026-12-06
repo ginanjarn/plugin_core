@@ -51,33 +51,39 @@ class DocumentDefinitionMixin(BaseFeature):
         else:
             locations = [self._build_location(result)]
 
-        LocationSelector(self.document_definition_target.view, locations).show_panel()
+        view = self.document_definition_target.view
+        locations = [l for l in locations if l]
+        LocationSelector(view, locations).show_panel()
 
     @staticmethod
     def _build_location(location: Union[Location, DefinitionLink]) -> PathEncodedStr:
         try:
-            uri = location.get("uri") or location.get("targetUri")
-            range_start = location.get("range", {}).get("start") or location.get(
-                "targetRange", {}
-            ).get("start")
-            if not uri or not range_start:
-                return "<invalid-location>"
+            if "uri" in location:
+                # Location
+                uri = location["uri"]
+                range = location["range"]
+            else:
+                # DefinitionLink
+                uri = location["targetUri"]
+                range = location["targetRange"]
+
             file_name = uri_to_path(uri)
-            start_row, start_col = LineCharacter(**range_start)
+            start_row, start_col = LineCharacter(**range["start"])
             return f"{file_name}:{start_row+1}:{start_col+1}"
+
         except Exception as e:
             print(f"[LSP Definition] Error parsing location: {e}")
-            return "<invalid-location>"
+            return ""
 
 
 class LocationSelector:
     """Handles quick panel selection and file opening."""
 
-    def __init__(self, current_view: sublime.View, locations: List[PathEncodedStr]):
-        self.current_view = current_view
-        self.window = current_view.window()
-        self._visible_region = current_view.visible_region()
-        self._selections = list(current_view.sel())
+    def __init__(self, active_view: sublime.View, locations: List[PathEncodedStr]):
+        self.active_view = active_view
+        self.window = active_view.window()
+        self._visible_region = active_view.visible_region()
+        self._active_selections = list(active_view.sel())
         self._locations = locations
         self._previewed_view = None
 
@@ -107,7 +113,11 @@ class LocationSelector:
         self.open_file(self._locations[index], preview=True)
 
     def on_cancel(self) -> None:
-        self.window.focus_view(self.current_view)
-        self.current_view.sel().clear()
-        self.current_view.sel().add_all(self._selections)
-        self.current_view.show(self._visible_region)
+        self.set_selections()
+
+    def set_selections(self):
+        self.window.focus_view(self.active_view)
+        self.active_view.run_command("select_all")
+        self.active_view.sel().clear()
+        self.active_view.sel().add_all(self._active_selections)
+        self.active_view.show(self._visible_region)
