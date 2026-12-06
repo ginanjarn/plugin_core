@@ -3,7 +3,6 @@ from threading import Lock
 from typing import List, Optional, Union
 
 import sublime
-from sublime import KindId
 
 from ...document import Document
 from ...lsprotocol.client import CompletionItem, CompletionList
@@ -19,34 +18,34 @@ class _Empty:
 EMPTY = _Empty()
 
 # Map LSP completion kinds to Sublime kinds
-LSP_TO_SUBLIME_KIND_MAP = defaultdict(
+_PROTOCOL_TO_SUBLIME_KIND = defaultdict(
     lambda: sublime.KIND_AMBIGUOUS,
     {
-        1: (KindId.COLOR_ORANGISH, "t", "Text"),  # text
-        2: (KindId.FUNCTION, "", "Method"),  # method
-        3: (KindId.FUNCTION, "", "Function"),  # function
-        4: (KindId.FUNCTION, "c", "Constructor"),  # constructor
-        5: (KindId.VARIABLE, "", "Field"),  # field
-        6: (KindId.VARIABLE, "", "Variable"),  # variable
-        7: (KindId.TYPE, "", "Class"),  # class
-        8: (KindId.TYPE, "", "Interface"),  # interface
-        9: (KindId.NAMESPACE, "", "Module"),  # module
-        10: (KindId.VARIABLE, "", "Property"),  # property
-        11: (KindId.TYPE, "", "Unit"),  # unit
-        12: (KindId.COLOR_ORANGISH, "v", "Value"),  # value
-        13: (KindId.TYPE, "", "Enum"),  # enum
-        14: (KindId.KEYWORD, "", "Keyword"),  # keyword
-        15: (KindId.SNIPPET, "s", "Snippet"),  # snippet
-        16: (KindId.VARIABLE, "v", "Color"),  # color
-        17: (KindId.VARIABLE, "p", "File"),  # file
-        18: (KindId.VARIABLE, "p", "Reference"),  # reference
-        19: (KindId.VARIABLE, "p", "Folder"),  # folder
-        20: (KindId.VARIABLE, "v", "EnumMember"),  # enum member
-        21: (KindId.VARIABLE, "c", "Constant"),  # constant
-        22: (KindId.TYPE, "", "Struct"),  # struct
-        23: (KindId.TYPE, "e", "Event"),  # event
-        24: (KindId.KEYWORD, "", "Operator"),  # operator
-        25: (KindId.TYPE, "", "TypeParameter"),  # type parameter
+        1: (sublime.KIND_ID_AMBIGUOUS, "t", "Text"),
+        2: (sublime.KIND_ID_FUNCTION, "m", "Method"),
+        3: sublime.KIND_FUNCTION,
+        4: (sublime.KIND_ID_FUNCTION, "c", "Constructor"),
+        5: (sublime.KIND_ID_VARIABLE, "f", "Field"),
+        6: sublime.KIND_VARIABLE,
+        7: (sublime.KIND_ID_TYPE, "c", "Class"),
+        8: (sublime.KIND_ID_TYPE, "i", "Interface"),
+        9: sublime.KIND_NAMESPACE,
+        10: (sublime.KIND_ID_VARIABLE, "p", "Property"),
+        11: (sublime.KIND_ID_KEYWORD, "u", "Unit"),
+        12: (sublime.KIND_ID_VARIABLE, "v", "Value"),
+        13: (sublime.KIND_ID_TYPE, "e", "Enum"),
+        14: sublime.KIND_KEYWORD,
+        15: sublime.KIND_SNIPPET,
+        16: (sublime.KIND_ID_VARIABLE, "c", "Color"),
+        17: (sublime.KIND_ID_NAMESPACE, "f", "File"),
+        18: (sublime.KIND_ID_NAVIGATION, "r", "Reference"),
+        19: (sublime.KIND_ID_NAMESPACE, "d", "Folder"),
+        20: (sublime.KIND_ID_VARIABLE, "e", "EnumMember"),
+        21: (sublime.KIND_ID_VARIABLE, "c", "Constant"),
+        22: (sublime.KIND_ID_TYPE, "s", "Struct"),
+        23: (sublime.KIND_ID_FUNCTION, "e", "Event"),
+        24: (sublime.KIND_ID_KEYWORD, "o", "Operator"),
+        25: (sublime.KIND_ID_TYPE, "t", "TypeParameter"),
     },
 )
 
@@ -195,15 +194,14 @@ class DocumentCompletionMixin(BaseFeature):
     @staticmethod
     def _build_completion_item(item: CompletionItem) -> sublime.CompletionItem:
         """Convert LSP completion item to Sublime completion item."""
-        label = item.get("label", "")
+        label = item["label"]
         insert_text = (
             item.get("textEdit", {}).get("newText") or item.get("insertText") or label
         )
         detail = item.get("detail", "")
-        documentation = item.get("documentation", "")
-        kind = LSP_TO_SUBLIME_KIND_MAP[item.get("kind", 1)]
+        kind = _PROTOCOL_TO_SUBLIME_KIND[item.get("kind", 1)]
 
-        annotation = detail or (documentation if isinstance(documentation, str) else "")
+        annotation = detail
         return sublime.CompletionItem.snippet_completion(
             trigger=label,
             snippet=insert_text,
