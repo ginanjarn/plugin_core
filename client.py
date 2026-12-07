@@ -56,7 +56,7 @@ class Client(
 
     def start_server(self):
         """Start server process"""
-        self.server_process.run(self.server_options.get_options())
+        self.server_process.run(self.server_options.get_process_options())
 
     def shutdown(self) -> None:
         """Shutdown the server process."""

@@ -19,14 +19,14 @@ class ServerOptions:
     options: Optional[dict] = None
     _process: Optional[object] = field(default=None, init=False)
 
-    def get_options(self) -> ProcessOptions:
+    def get_process_options(self) -> ProcessOptions:
         return load_options(self.options)
 
     def get_process(self) -> ChildProcess:
         if self._process:
             return self._process
 
-        self._process = ChildProcess(self.get_options())
+        self._process = ChildProcess(self.get_process_options())
         return self._process
 
     def get_transport(self):
