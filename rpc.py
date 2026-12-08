@@ -11,7 +11,6 @@ from .errors import transform_error
 from .message import (
     Method,
     Params,
-    Result,
     dumps_rpc2,
     loads_rpc2,
     new_notification,
@@ -113,7 +112,8 @@ class RequestManager:
 class ClientCommandMixin(MessageExchangeBase):
     """Client command interface"""
 
-    def __init__(self):
+    def __init__(self, transport: Transport):
+        super().__init__(transport)
         self.request_manager = RequestManager()
 
     def request(self, method: Method, params: Params) -> None:
@@ -172,12 +172,11 @@ class ServerCommandMixin(MessageExchangeBase):
             LOGGER.exception("Error handling notification %s", err, exc_info=True)
 
 
-class RPC(ClientCommandMixin, ServerCommandMixin, MessageExchangeBase):
+class RPC(ClientCommandMixin, ServerCommandMixin):
     """RPC object"""
 
     def __init__(self, transport: Transport):
-        MessageExchangeBase.__init__(self, transport)
-        super().__init__()
+        super().__init__(transport)
 
         self.session = Session()
         self._stop_event = threading.Event()
