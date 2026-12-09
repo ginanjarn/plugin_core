@@ -107,9 +107,7 @@ class DocumentSymbolMixin(BaseFeature):
         """
         symbols: List[Symbol] = []
 
-        def add_symbol_from_info(
-            info: Dict[str, Any], container: Optional[str] = None
-        ) -> None:
+        def add_symbol_from_info(info: Dict[str, Any]) -> None:
             try:
                 if location := info.get("location"):
                     start = LineCharacter(**location["range"]["start"])
@@ -120,6 +118,7 @@ class DocumentSymbolMixin(BaseFeature):
 
                 name = info.get("name", "<unknown>")
                 kind = info.get("kind", 0)
+                container = info.get("containerName")
                 region = sublime.Region(view.text_point(*start), view.text_point(*end))
                 symbols.append(Symbol(name, kind, region, container))
 
