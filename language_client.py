@@ -337,7 +337,7 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
         except Exception as err:
             LOGGER.exception("command error: %s", err, exc_info=True)
 
-    def move_selection(self, event: dict) -> None:
+    def move_selection(self, event: Optional[dict]) -> None:
         if not event:
             return
         text_point = event.get("text_point")
@@ -351,11 +351,32 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
             view_sel().clear()
             view_sel().add(text_point)
 
-    def is_visible(self, action: str = "") -> bool:
+    ACTION_CAPABILITY_MAP = defaultdict(
+        lambda: None,
+        {
+            "document_code_action": "codeActionProvider",
+            "document_signature_help": "signatureHelpProvider",
+            "document_formatting": "documentFormattingProvider",
+            "document_definition": "definitionProvider",
+            "document_prepare_rename": "renameProvider",
+            "document_rename": "renameProvider",
+            "document_symbol": "documentSymbolProvider",
+        },
+    )
+
+    def is_visible(self, action: str = "", **kwargs) -> bool:
         lang_client = get_language_client(self.view)
-        if lang_client is None:
+        if not lang_client:
             return False
-        return lang_client.client.is_ready()
+
+        client = lang_client.client
+        if not client.is_ready():
+            return False
+
+        required_capability = self.ACTION_CAPABILITY_MAP[action]
+        if not required_capability:
+            return True
+        return required_capability in client.session.server_capabilities
 
     def want_event(self) -> bool:
         return True
