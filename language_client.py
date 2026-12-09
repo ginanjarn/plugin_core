@@ -283,6 +283,8 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
         point = view.sel()[0].begin()
         if not view.match_selector(point, "meta.function-call"):
             return
+        if view.is_popup_visible():
+            return
         if lang_client := get_language_client(view):
             lang_client.document_signature_help(view)
 
