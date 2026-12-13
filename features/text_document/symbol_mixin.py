@@ -1,5 +1,5 @@
-from collections import namedtuple
-from typing import Any, Dict, List, Optional, Tuple, Union
+from collections import defaultdict
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
 import sublime
 
@@ -7,9 +7,7 @@ from ...lsprotocol.client import DocumentSymbol, SymbolInformation
 from ...uri import path_to_uri
 from ...utils import on_main_thread, on_new_thread
 from ..base_feature import BaseFeature, require_server_capability
-
-LineCharacter = namedtuple("LineCharacter", ["line", "character"])
-Symbol = namedtuple("Symbol", ["name", "kind", "region", "container_name"])
+from .panels import LineCharacter, LocationItem, Range, SelectLocationPanel
 
 
 class DocumentSymbolMixin(BaseFeature):
@@ -86,111 +84,87 @@ class DocumentSymbolMixin(BaseFeature):
 
         try:
             view = self.document_symbol_target.view
-            symbols = self._flatten_symbols(view, result)
-            if not symbols:
+            locations = self._load_symbol_locations(view, result)
+            if not locations:
                 sublime.status_message("LSP: No symbols found")
                 return
 
-            selector = SymbolSelector(view, symbols)
-            selector.show_panel()
+            panel = SelectLocationPanel(locations, "Symbols")
+            panel.show()
+
         except Exception as e:
             print(f"[LSP DocumentSymbol] Error handling result: {e}")
 
-    def _flatten_symbols(
+    def _load_symbol_locations(
         self,
         view: sublime.View,
         result: Union[List[SymbolInformation], List[DocumentSymbol]],
-    ) -> List[Symbol]:
-        """
-        Convert SymbolInformation or hierarchical DocumentSymbol list into a flat list of Symbol tuples.
-        Preserves container names for display.
-        """
-        symbols: List[Symbol] = []
-
-        def add_symbol_from_info(info: Dict[str, Any]) -> None:
-            try:
-                if location := info.get("location"):
-                    start = LineCharacter(**location["range"]["start"])
-                    end = LineCharacter(**location["range"]["end"])
-                else:
-                    start = LineCharacter(**info["range"]["start"])
-                    end = LineCharacter(**info["range"]["end"])
-
-                name = info.get("name", "<unknown>")
-                kind = info.get("kind", 0)
-                container = info.get("containerName")
-                region = sublime.Region(view.text_point(*start), view.text_point(*end))
-                symbols.append(Symbol(name, kind, region, container))
-
-            except Exception as e:
-                print(f"[LSP DocumentSymbol] Skipping malformed SymbolInformation: {e}")
-
-        def add_document_symbol(
-            ds: Dict[str, Any], container: Optional[str] = None
-        ) -> None:
-            try:
-                symbol_range = ds.get("range", {}) or ds.get("selectionRange", {})
-                start = LineCharacter(**symbol_range["start"])
-                end = LineCharacter(**symbol_range["end"])
-
-                name = ds.get("name", "<unknown>")
-                kind = ds.get("kind", 0)
-                region = sublime.Region(view.text_point(*start), view.text_point(*end))
-                symbols.append(Symbol(name, kind, region, container))
-
-                # recurse into children if present
-                for child in ds.get("children", []) or []:
-                    add_document_symbol(child, container=name)
-
-            except Exception as e:
-                print(f"[LSP DocumentSymbol] Skipping malformed DocumentSymbol: {e}")
-
-        # Determine whether result is SymbolInformation list or DocumentSymbol list
-        if not isinstance(result, list):
-            return symbols
+    ) -> List[LocationItem]:
 
         # Heuristic: SymbolInformation entries have 'location' key
         if result and isinstance(result[0], dict) and "location" in result[0]:
-            for info in result:
-                add_symbol_from_info(info)
-        else:
-            for ds in result:
-                add_document_symbol(ds)
+            return list(self.load_symbol_from_info(view, result))
+        return list(self.load_document_symbols(view, result))
 
-        return symbols
+    def load_document_symbols(
+        self,
+        view: sublime.View,
+        symbols: List[DocumentSymbol],
+        container: Optional[str] = None,
+    ) -> Iterator[LocationItem]:
+        try:
+            for symbol in symbols:
+                name = symbol.get("name", "<unknown>")
+                kind = symbol.get("kind", 0)
+                range_ = symbol.get("range") or symbol.get("selectionRange")
+                if not range_:
+                    continue
 
+                symbol_range = Range(**range_)
+                pos = LineCharacter(**symbol_range.start)
+                file_name = f"{view.file_name()}:{pos.line+1}:{pos.character+1}"
 
-class SymbolSelector:
-    """Quick panel UI for selecting and previewing symbols."""
+                yield LocationItem(
+                    self._build_label(name, kind, container),
+                    file_name,
+                    symbol_range,
+                )
 
-    def __init__(self, view: sublime.View, symbols: List[Symbol]):
-        self.view = view
-        self.window = view.window()
-        self.active_selections = list(view.sel())
-        self.symbols = symbols
+                # recurse into children if present
+                if child := symbol.get("children"):
+                    yield from self.load_document_symbols(view, child, name)
 
-        # Build display items as (main, annotation)
-        self.items: List[Tuple[str, str]] = []
-        for s in symbols:
-            # show container name as annotation when available
-            container = f" — {s.container_name}" if s.container_name else ""
-            kind_name = self._kind_name(s.kind)
-            annotation = f"{kind_name}{container}"
-            self.items.append((s.name, annotation))
+        except Exception as e:
+            print(f"[LSP DocumentSymbol] Skipping malformed DocumentSymbol: {e}")
 
-    def show_panel(self) -> None:
-        # Sublime accepts list of strings or list of tuples (main, annotation)
-        self.window.show_quick_panel(
-            items=self.items,
-            on_select=self.on_select,
-            flags=sublime.MONOSPACE_FONT,
-            on_highlight=self.on_highlight,
-            placeholder="Symbols",
-        )
+    def load_symbol_from_info(
+        self, view: sublime.View, infos: List[SymbolInformation]
+    ) -> Iterator[LocationItem]:
+        try:
+            for info in infos:
+                name = info.get("name", "<unknown>")
+                kind = info.get("kind", 0)
+                container = info.get("containerName")
+                range_ = info.get("location", {}).get("range") or info.get("range")
+                if not range_:
+                    continue
 
-    def _kind_name(self, kind: int) -> str:
-        # Minimal mapping; extend as needed
-        mapping = {
+                symbol_range = Range(**range_)
+                pos = LineCharacter(**symbol_range.start)
+                file_name = f"{view.file_name()}:{pos.line+1}:{pos.character+1}"
+
+                yield LocationItem(
+                    self._build_label(name, kind, container),
+                    file_name,
+                    symbol_range,
+                )
+
+        except Exception as e:
+            print(f"[LSP DocumentSymbol] Skipping malformed SymbolInformation: {e}")
+
+    KIND_NAME_MAP = defaultdict(
+        lambda: "Symbol",
+        {
             1: "File",
             2: "Module",
             3: "Namespace",
@@ -209,29 +183,13 @@ class SymbolSelector:
             16: "Number",
             17: "Boolean",
             18: "Array",
-        }
-        return mapping.get(kind, "Symbol")
+        },
+    )
 
-    def on_select(self, index: int) -> None:
-        self._show_symbol(index)
-
-    def on_highlight(self, index: int) -> None:
-        self._show_symbol(index)
-
-    def _show_symbol(self, index: int = -1) -> None:
-        regions = self.active_selections
-        if index >= 0:
-            symbol = self.symbols[index]
-            regions = [symbol.region]
-
-        self._set_selections(regions)
-
-    def _set_selections(self, regions: List[sublime.Region]) -> None:
-        """Set selection"""
-
-        self.window.focus_view(self.view)
-        self.view.run_command("select_all")
-
-        self.view.sel().clear()
-        self.view.sel().add_all(regions)
-        self.view.show(regions[0])
+    def _build_label(
+        self, name: str, kind: int, container: Optional[str] = None
+    ) -> Tuple[str, str]:
+        info = [self.KIND_NAME_MAP[kind]]
+        if container:
+            info.append(container)
+        return (name, " -- ".join(info))
