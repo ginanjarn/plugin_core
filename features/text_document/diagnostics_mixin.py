@@ -84,7 +84,7 @@ class DocumentDiagnosticsMixin(BaseFeature):
 
         # Ensure region is visible even if empty
         if region.empty():
-            region.b += 1
+            region = view.word(region)
 
         severity = diagnostic.get("severity", 2)  # default to 'warning' if missing
         return Diagnostic(severity, region, message)
