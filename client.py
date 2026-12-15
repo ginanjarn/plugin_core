@@ -10,6 +10,7 @@ from .features.text_document.definition_mixin import DocumentDefinitionMixin
 from .features.text_document.diagnostics_mixin import DocumentDiagnosticsMixin
 from .features.text_document.formatting_mixin import DocumentFormattingMixin
 from .features.text_document.hover_mixin import DocumentHoverMixin
+from .features.text_document.reference_mixin import DocumentReferenceMixin
 from .features.text_document.rename_mixin import DocumentRenameMixin
 from .features.text_document.signature_help_mixin import DocumentSignatureHelpMixin
 from .features.text_document.symbol_mixin import DocumentSymbolMixin
@@ -34,6 +35,7 @@ class Client(
     DocumentRenameMixin,
     DocumentSignatureHelpMixin,
     DocumentSymbolMixin,
+    DocumentReferenceMixin,
     DocumentCodeActionMixin,
     WorkspaceExecuteCommandMixin,
     WorkspaceApplyEditMixin,

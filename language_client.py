@@ -235,6 +235,10 @@ class LanguageClient:
         self.client.textdocument_symbol(view)
 
     @ignore_if_not_ready
+    def document_references(self, view: View) -> None:
+        self.client.textdocument_references(view)
+
+    @ignore_if_not_ready
     def workspace_execute_command(self, view: View, command: Dict[str, Any]) -> None:
         self.client.workspace_executecommand(command)
 
@@ -324,6 +328,7 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
             "document_prepare_rename": lang_client.document_prepare_rename,
             "document_rename": lang_client.document_rename,
             "document_symbol": lang_client.document_symbol,
+            "document_references": lang_client.document_references,
             "workspace_execute_command": lang_client.workspace_execute_command,
         }
 
