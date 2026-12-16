@@ -23,7 +23,7 @@ class BaseFeature(LSClient, ABC):
     ) -> Optional[Result]:
         """_handle command"""
         # adapter for handle defined by LSClient
-        self.handle(context, method, param_or_result)
+        return self.handle(context, method, param_or_result)
 
 
 def require_server_capability(capability: str):

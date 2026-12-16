@@ -1,6 +1,7 @@
 import traceback
 from collections import defaultdict
 from functools import wraps
+from queue import Queue
 from time import monotonic as time_monotonic
 
 import sublime
@@ -19,6 +20,29 @@ def on_main_thread(func):
 
         sublime.set_timeout(run, 0)
         return None  # fire-and-forget
+
+    return wrapper
+
+
+def on_main_thread_then_return(func):
+    """Execute function on Sublime's main thread then return."""
+
+    ret_queue = Queue()
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        def run():
+            try:
+                ret_queue.put(func(*args, **kwargs))
+            except Exception as err:
+                ret_queue.put(err)
+
+        sublime.set_timeout(run, 0)
+        # Get return
+        ret = ret_queue.get()
+        if isinstance(ret, Exception):
+            raise ret
+        return ret
 
     return wrapper
 
