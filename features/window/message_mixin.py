@@ -1,9 +1,15 @@
-from typing import Any, Dict, List, Optional
+from queue import Queue
+from typing import Any, Dict, List, Optional, Union
 
 import sublime
 
-from ...lsprotocol.client import LogMessageParams, ShowMessageParams
-from ...utils import on_main_thread
+from ...lsprotocol.client import (
+    LogMessageParams,
+    MessageActionItem,
+    ShowMessageParams,
+    ShowMessageRequestParams,
+)
+from ...utils import on_main_thread, on_main_thread_then_return
 from ..base_feature import BaseFeature
 
 # LSP MessageType: 1 = Error, 2 = Warning, 3 = Info, 4 = Log
@@ -46,50 +52,67 @@ class WindowMessageMixin(BaseFeature):
     def handle_show_message_notification(
         self, context: Dict[str, Any], params: ShowMessageParams
     ) -> None:
-        """
-        Show messages to the user. If actions are provided, present them in a quick panel.
-        Uses different Sublime UI calls depending on severity.
-        """
-        try:
-            msg_type = params.get("type", 3)
-            text = params.get("message", "")
-            actions: Optional[List[Dict[str, Any]]] = params.get("actions")
+        """Show messages to the user."""
 
-            # Console log for traceability
+        try:
+            msg_type = params["type"]
+            text = params["message"]
             label = _MESSAGE_TYPE_NAME.get(msg_type, "INFO")
-            print(f"[LSP {label}] {text}")
+            message = f"LSP {label.title()}: {text}"
 
             # Choose UI based on severity
             if msg_type == 1:
-                # Error
-                sublime.error_message(text)
+                sublime.error_message(message)
             elif msg_type == 2:
-                # Warning
-                sublime.message_dialog(f"Warning: {text}")
-            elif msg_type == 3:
-                # Info
-                sublime.message_dialog(text)
+                sublime.message_dialog(message)
             else:
-                # Log or unknown
-                sublime.status_message(text)
+                sublime.status_message(message)
 
-            # If actions are present, let the user pick one and log the selection
-            if actions:
+        except Exception as e:
+            print(f"[LSP ShowMessage] Failed to display message: {e}")
+
+    @on_main_thread_then_return
+    def handle_show_message_request(
+        self, context: dict, params: ShowMessageRequestParams
+    ) -> Union[MessageActionItem, None]:
+        """Show message to user and prompt user action."""
+
+        try:
+            msg_type = params["type"]
+            text = params["message"]
+            actions: Optional[List[Dict[str, Any]]] = params.get("actions")
+            label = _MESSAGE_TYPE_NAME.get(msg_type, "INFO")
+
+            if not actions:
+                message = f"LSP {label}: {text}"
+                if msg_type in {1, 2}:
+                    sublime.message_dialog(message)
+                else:
+                    sublime.status_message(message)
+                return None
+
+            message = "\n\n".join([text, "Select actions?"])
+            title = f"LSP {label.title()}"
+            select_action = sublime.ok_cancel_dialog(message, "Select", title)
+            if select_action:
+                item_queue = Queue()
                 # Build display list for quick panel
                 items = [a.get("title", str(a)) for a in actions]
 
                 def on_done(index: int) -> None:
                     if index < 0:
-                        print("[LSP ShowMessage] Action selection cancelled")
-                        return
-                    chosen = actions[index]
-                    print(f"[LSP ShowMessage] Action chosen: {chosen.get('title')}")
-                    # If you want to send a response back to the server for message requests,
-                    # implement the corresponding request/response call here.
+                        item_queue.put(None)
+                    else:
+                        item_queue.put(actions[index])
 
                 # Show quick panel on main thread
                 window = sublime.active_window()
-                if window:
-                    window.show_quick_panel(items, on_done)
+                window.show_quick_panel(items, on_done, placeholder="Select action")
+
+                # Return selected action
+                return item_queue.get()
+            return None
+
         except Exception as e:
-            print(f"[LSP ShowMessage] Failed to display message: {e}")
+            print(f"[LSP ShowMessageRequest] Failed to display message: {e}")
+            return None
