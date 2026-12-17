@@ -338,13 +338,13 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
             print("Expected actions:", list(action_map.keys()))
             return
 
-        self.move_selection(event)
+        self.move_selection(event, action)
         try:
             runner(self.view, **kwargs)
         except Exception as err:
             LOGGER.exception("command error: %s", err, exc_info=True)
 
-    def move_selection(self, event: Optional[dict]) -> None:
+    def move_selection(self, event: Optional[dict], action: str) -> None:
         if not event:
             return
         text_point = event.get("text_point")
@@ -352,11 +352,12 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
             return
 
         view_sel = self.view.sel
-        # Move selection if text_point not in first selection
         selection = view_sel()[0]
-        if not selection.contains(text_point):
-            view_sel().clear()
-            view_sel().add(text_point)
+        if action == "document_code_action" and selection.contains(text_point):
+            return
+
+        view_sel().clear()
+        view_sel().add(text_point)
 
     ACTION_CAPABILITY_MAP = defaultdict(
         lambda: None,
