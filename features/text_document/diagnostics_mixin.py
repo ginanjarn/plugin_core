@@ -84,7 +84,12 @@ class DocumentDiagnosticsMixin(BaseFeature):
 
         # Ensure region is visible even if empty
         if region.empty():
-            region = view.word(region)
+            point = region.a
+            # EOF
+            if point >= view.size():
+                region = sublime.Region(point - 1, point)
+            else:
+                region = sublime.Region(point, point + 1)
 
         severity = diagnostic.get("severity", 2)  # default to 'warning' if missing
         return Diagnostic(severity, region, message)

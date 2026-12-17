@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Lock
 from typing import Dict, List
 
 import sublime
@@ -44,6 +45,7 @@ class ReportManager:
     def __init__(self, manager_id: str, settings: Settings) -> None:
         self._diagnostics_map: Dict[View, List[Diagnostic]] = defaultdict(list)
         self._active_view: View = None
+        self._lock = Lock()
 
         self._reporters: List[AbstractReporter] = []
         self._update_reporters(manager_id, settings)
@@ -69,8 +71,14 @@ class ReportManager:
 
     def report(self, view: View, diagnostics: List[Diagnostic]):
         """Report diagnostics"""
-        self._diagnostics_map[view] = diagnostics
-        self._show(view=view, force=True)
+        with self._lock:
+            self._diagnostics_map[view] = diagnostics
+            self._show(view=view, force=True)
+
+    def get_diagnostics(self, view: View) -> List[Diagnostic]:
+        """Get diagnostics"""
+        with self._lock:
+            return self._diagnostics_map[view]
 
     def delete(self, view: sublime.View):
         try:

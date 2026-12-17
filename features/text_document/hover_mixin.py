@@ -51,7 +51,7 @@ class DocumentHoverMixin(BaseFeature):
         self.hover_point = view.text_point(row, col)
         self.document_hover_target = document
 
-        self._show_hovered_diagnostic_message(document, row, col)
+        self._show_hovered_diagnostic_message(view, self.hover_point)
         self.hover_request(
             {
                 "position": {"character": col, "line": row},
@@ -159,43 +159,16 @@ class DocumentHoverMixin(BaseFeature):
                 {"location": location, "text": text, "markup": markup},
             )
 
-    def _show_hovered_diagnostic_message(self, document: Document, row: int, col: int):
+    def _show_hovered_diagnostic_message(self, view: sublime.View, point: int):
         try:
-            message = self._get_diagnostic_message(document, row, col)
+            diagnostics = self.session.diagnostic_reporter.get_diagnostics(view)
+            message = "\n".join(
+                [f"- {d.message}" for d in diagnostics if d.region.contains(point)]
+            )
             self.hovered_diagnostic_message = message
         except Exception:
             return
 
-        hover_point = getattr(self, "hover_point", -1)
         if message:
             # show diagnostics immediately (markdown)
-            self.show_hover_popup(document.view, message, hover_point, "markdown")
-
-    @staticmethod
-    def _get_diagnostic_message(document: Document, row: int, col: int) -> str:
-        """
-        Build a small markdown list of diagnostics that cover the hovered position.
-        Returns an empty string if none.
-        """
-        LC = LineCharacter
-        try:
-            items = [
-                d
-                for d in getattr(document, "diagnostics", [])
-                if LC(**d["range"]["start"]) <= LC(row, col) <= LC(**d["range"]["end"])
-            ]
-        except Exception:
-            items = []
-
-        if not items:
-            return ""
-
-        def build_message(d: dict) -> str:
-            code = d.get("code")
-            msg = d.get("message", "")
-            if code:
-                return f"{escape_html(str(code))} — {escape_html(msg)}"
-            return escape_html(msg)
-
-        lines = [f"- {build_message(d)}" for d in items]
-        return "\n".join(lines)
+            self.show_hover_popup(view, message, point, "markdown")
