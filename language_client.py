@@ -35,7 +35,7 @@ def get_lang_selector(view: View) -> ScopeSelector:
     return view.scope_name(0).split()[0]
 
 
-def get_language_client(view: View) -> Optional[LanguageClient]:
+def get_client_command(view: View) -> Optional[ClientCommand]:
     """"""
     if not view.file_name():
         return None
@@ -49,7 +49,7 @@ def register_language_client(selector: ScopeSelector, lc: LanguageClient) -> Non
     for sel in [s.strip() for s in selector.split(",")]:
         if not sel.startswith(("text", "source")):
             raise ValueError("Selector must start with 'text' or 'source'")
-        CLIENT_MAP[sel] = lc
+        CLIENT_MAP[sel] = ClientCommand(lc)
 
 
 def unregister_language_client(selector: ScopeSelector) -> None:
@@ -80,7 +80,7 @@ def ignore_if_not_ready(method):
     return inner
 
 
-class LanguageClient:
+class LanguageClient(Client):
     """Language Client"""
 
     def __init__(
@@ -89,8 +89,14 @@ class LanguageClient:
         server_options: ServerOptions,
         client_options: ClientOptions,
     ) -> None:
+        super().__init__(name, server_options, client_options)
 
-        self.client = Client(name, server_options, client_options)
+
+class ClientCommand:
+    """Client Command Interface"""
+
+    def __init__(self, client: LanguageClient) -> None:
+        self.client = client
 
         self._run_lock = threading.Lock()
         self._fail_start_count = 0
@@ -253,33 +259,33 @@ class LanguageClient:
 class PluginCoreEventListener(sublime_plugin.EventListener):
 
     def on_activated(self, view: View):
-        if lang_client := get_language_client(view):
-            lang_client.start_server(view)
-            lang_client.document_didopen(view)
+        if command := get_client_command(view):
+            command.start_server(view)
+            command.document_didopen(view)
 
     def on_reload_async(self, view: View):
-        if lang_client := get_language_client(view):
-            lang_client.document_didopen_reload(view)
+        if command := get_client_command(view):
+            command.document_didopen_reload(view)
 
     def on_post_save(self, view: View):
-        if lang_client := get_language_client(view):
-            lang_client.document_didsave(view)
+        if command := get_client_command(view):
+            command.document_didsave(view)
 
     def on_close(self, view: View):
-        if lang_client := get_language_client(view):
-            lang_client.document_didclose(view)
+        if command := get_client_command(view):
+            command.document_didclose(view)
 
     def on_query_completions(
         self, view: View, prefix: str, locations: List[Point]
     ) -> Optional[sublime.CompletionList]:
-        if lang_client := get_language_client(view):
-            return lang_client.document_completion(view, prefix, locations)
+        if command := get_client_command(view):
+            return command.document_completion(view, prefix, locations)
 
     def on_hover(self, view: View, point: Point, hover_zone: sublime.HoverZone):
         if hover_zone != sublime.HoverZone.TEXT:
             return
-        if lang_client := get_language_client(view):
-            lang_client.document_hover(view, point, hover_zone)
+        if command := get_client_command(view):
+            command.document_hover(view, point, hover_zone)
 
     _signature_trigger_characters: Set[str]
     insert_commands = frozenset({"insert", "insert_snippet", "insert_completion"})
@@ -296,16 +302,16 @@ class PluginCoreEventListener(sublime_plugin.EventListener):
             return
         if view.is_popup_visible():
             return
-        if lang_client := get_language_client(view):
-            lang_client.document_signature_help(view)
+        if command := get_client_command(view):
+            command.document_signature_help(view)
 
 
 class PluginCoreTextChangeListener(sublime_plugin.TextChangeListener):
 
     def on_text_changed(self, changes: List[sublime.TextChange]):
         view = self.buffer.primary_view()
-        if lang_client := get_language_client(view):
-            lang_client.document_didchange(view, changes)
+        if command := get_client_command(view):
+            command.document_didchange(view, changes)
 
 
 class PluginCoreApplyTextChangesCommand(
@@ -320,23 +326,23 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
     def run(
         self, edit: sublime.Edit, action: str, event: Optional[dict] = None, **kwargs
     ):
-        lang_client = get_language_client(self.view)
-        if lang_client is None:
+        command = get_client_command(self.view)
+        if command is None:
             return
 
         action_map = {
-            "start_server": lang_client.start_server,
-            "terminate_server": lang_client.terminate_server,
-            "initialize": lang_client.initialize,
-            "document_code_action": lang_client.document_code_action,
-            "document_signature_help": lang_client.document_signature_help,
-            "document_formatting": lang_client.document_formatting,
-            "document_definition": lang_client.document_definition,
-            "document_prepare_rename": lang_client.document_prepare_rename,
-            "document_rename": lang_client.document_rename,
-            "document_symbol": lang_client.document_symbol,
-            "document_references": lang_client.document_references,
-            "workspace_execute_command": lang_client.workspace_execute_command,
+            "start_server": command.start_server,
+            "terminate_server": command.terminate_server,
+            "initialize": command.initialize,
+            "document_code_action": command.document_code_action,
+            "document_signature_help": command.document_signature_help,
+            "document_formatting": command.document_formatting,
+            "document_definition": command.document_definition,
+            "document_prepare_rename": command.document_prepare_rename,
+            "document_rename": command.document_rename,
+            "document_symbol": command.document_symbol,
+            "document_references": command.document_references,
+            "workspace_execute_command": command.workspace_execute_command,
         }
 
         try:
@@ -380,11 +386,11 @@ class PluginCoreTextCommand(sublime_plugin.TextCommand):
     )
 
     def is_visible(self, action: str = "", **kwargs) -> bool:
-        lang_client = get_language_client(self.view)
-        if not lang_client:
+        command = get_client_command(self.view)
+        if not command:
             return False
 
-        client = lang_client.client
+        client = command.client
         if not client.is_ready():
             return False
 
