@@ -28,7 +28,7 @@ class Point(int):
     """"""
 
 
-CLIENT_MAP: Dict[ScopeSelector, LanguageClient] = defaultdict(lambda: None)
+COMMAND_MAP: Dict[ScopeSelector, ClientCommand] = defaultdict(lambda: None)
 
 
 def get_lang_selector(view: View) -> ScopeSelector:
@@ -39,7 +39,7 @@ def get_client_command(view: View) -> Optional[ClientCommand]:
     """"""
     if not view.file_name():
         return None
-    return CLIENT_MAP[get_lang_selector(view)]
+    return COMMAND_MAP[get_lang_selector(view)]
 
 
 def register_language_client(selector: ScopeSelector, lc: LanguageClient) -> None:
@@ -49,13 +49,13 @@ def register_language_client(selector: ScopeSelector, lc: LanguageClient) -> Non
     for sel in [s.strip() for s in selector.split(",")]:
         if not sel.startswith(("text", "source")):
             raise ValueError("Selector must start with 'text' or 'source'")
-        CLIENT_MAP[sel] = ClientCommand(lc)
+        COMMAND_MAP[sel] = ClientCommand(lc)
 
 
 def unregister_language_client(selector: ScopeSelector) -> None:
     """"""
     try:
-        del CLIENT_MAP[selector]
+        del COMMAND_MAP[selector]
     except KeyError:
         pass
 
