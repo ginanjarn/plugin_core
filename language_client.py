@@ -18,8 +18,8 @@ from .utils import debounce
 LOGGER = logging.getLogger(__name__)
 
 
-class LanguageSelector(str):
-    """Sublime Text language selector.
+class ScopeSelector(str):
+    """Sublime Text scope selector.
     E.g.: source.python, source.c, text.html
     """
 
@@ -28,10 +28,10 @@ class Point(int):
     """"""
 
 
-CLIENT_MAP: Dict[LanguageSelector, LanguageClient] = defaultdict(lambda: None)
+CLIENT_MAP: Dict[ScopeSelector, LanguageClient] = defaultdict(lambda: None)
 
 
-def get_lang_selector(view: View) -> LanguageSelector:
+def get_lang_selector(view: View) -> ScopeSelector:
     return view.scope_name(0).split()[0]
 
 
@@ -42,7 +42,7 @@ def get_language_client(view: View) -> Optional[LanguageClient]:
     return CLIENT_MAP[get_lang_selector(view)]
 
 
-def register_language_client(selector: LanguageSelector, lc: LanguageClient):
+def register_language_client(selector: ScopeSelector, lc: LanguageClient) -> None:
     """"""
     # Some server support multiple selectors.
     # For example clangd suport "source.c, source.c++"
@@ -50,6 +50,14 @@ def register_language_client(selector: LanguageSelector, lc: LanguageClient):
         if not sel.startswith(("text", "source")):
             raise ValueError("Selector must start with 'text' or 'source'")
         CLIENT_MAP[sel] = lc
+
+
+def unregister_language_client(selector: ScopeSelector) -> None:
+    """"""
+    try:
+        del CLIENT_MAP[selector]
+    except KeyError:
+        pass
 
 
 def ignore_if_not_connected(method):
@@ -73,16 +81,15 @@ def ignore_if_not_ready(method):
 
 
 class LanguageClient:
+    """Language Client"""
 
     def __init__(
         self,
-        selector: LanguageSelector,
         name: str,
         server_options: ServerOptions,
         client_options: ClientOptions,
     ) -> None:
 
-        register_language_client(selector, self)
         self.client = Client(name, server_options, client_options)
 
         self._run_lock = threading.Lock()
