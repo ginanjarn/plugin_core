@@ -44,12 +44,9 @@ def get_client_command(view: View) -> Optional[ClientCommand]:
 
 def register_language_client(selector: ScopeSelector, lc: LanguageClient) -> None:
     """"""
-    # Some server support multiple selectors.
-    # For example clangd suport "source.c, source.c++"
-    for sel in [s.strip() for s in selector.split(",")]:
-        if not sel.startswith(("text", "source")):
-            raise ValueError("Selector must start with 'text' or 'source'")
-        COMMAND_MAP[sel] = ClientCommand(lc)
+    if not selector.startswith(("text", "source")):
+        raise ValueError("Selector must start with 'text' or 'source'")
+    COMMAND_MAP[selector] = ClientCommand(lc)
 
 
 def unregister_language_client(selector: ScopeSelector) -> None:
